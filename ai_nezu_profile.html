@@ -1,0 +1,783 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>藍鼠 / ai_nezu</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Inter, JetBrains Mono & Noto Sans JP -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&family=JetBrains+Mono:wght@300;400;500&family=Noto+Sans+JP:wght@300;400;500;700&display=swap" rel="stylesheet">
+  <!-- Font Awesome -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+  <style>
+    * {
+      box-sizing: border-box;
+      user-select: none;
+    }
+
+    body {
+      margin: 0;
+      padding: 0;
+      font-family: 'Inter', 'Noto Sans JP', sans-serif;
+      background-color: #07090c;
+      color: #e2e8f0;
+      min-height: 100vh;
+      overflow-x: hidden;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .font-mono-code {
+      font-family: 'JetBrains Mono', monospace;
+    }
+
+    /* 背景：極薄ノイズ＆藍鼠の微かな残光 */
+    .bg-canvas {
+      position: fixed;
+      inset: 0;
+      z-index: 0;
+      background:
+        radial-gradient(ellipse at 15% 15%, rgba(65, 86, 110, 0.14) 0%, transparent 45%),
+        radial-gradient(ellipse at 85% 85%, rgba(44, 62, 82, 0.16) 0%, transparent 50%),
+        #07090c;
+      pointer-events: none;
+    }
+
+    /* 背景の鼠シルエットレイヤー */
+    #mouse-layer {
+      position: fixed;
+      inset: 0;
+      z-index: 1;
+      pointer-events: none;
+      overflow: hidden;
+    }
+
+    .navy-mouse {
+      position: absolute;
+      width: 190px;
+      height: 78px;
+      fill: #cbd5e1;
+      opacity: 0;
+      will-change: transform, opacity;
+      filter: drop-shadow(0 0 8px rgba(226, 232, 240, 0.15));
+    }
+
+    .navy-mouse.scurry-right {
+      animation: mouseScurryRight 2.6s cubic-bezier(0.25, 0.1, 0.25, 1) forwards;
+    }
+
+    .navy-mouse.scurry-left {
+      animation: mouseScurryLeft 2.4s cubic-bezier(0.25, 0.1, 0.25, 1) forwards;
+    }
+
+    @keyframes mouseScurryRight {
+      0% {
+        transform: translateX(-240px) translateY(0) scaleX(1);
+        opacity: 0;
+      }
+      18% {
+        opacity: 0.22;
+      }
+      50% {
+        transform: translateX(48vw) translateY(-4px) scaleX(1);
+        opacity: 0.18;
+      }
+      82% {
+        opacity: 0.2;
+      }
+      100% {
+        transform: translateX(calc(100vw + 240px)) translateY(0) scaleX(1);
+        opacity: 0;
+      }
+    }
+
+    @keyframes mouseScurryLeft {
+      0% {
+        transform: translateX(calc(100vw + 240px)) translateY(0) scaleX(-1);
+        opacity: 0;
+      }
+      18% {
+        opacity: 0.2;
+      }
+      50% {
+        transform: translateX(52vw) translateY(-3px) scaleX(-1);
+        opacity: 0.16;
+      }
+      82% {
+        opacity: 0.18;
+      }
+      100% {
+        transform: translateX(-240px) translateY(0) scaleX(-1);
+        opacity: 0;
+      }
+    }
+
+    /* エントリーオーバーレイ */
+    #enter-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 50;
+      background-color: #07090c;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: opacity 0.6s ease, visibility 0.6s ease;
+    }
+
+    #enter-overlay.hidden-overlay {
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
+    }
+
+    .pulse-text {
+      animation: softPulse 2.4s infinite ease-in-out;
+    }
+
+    @keyframes softPulse {
+      0%, 100% { opacity: 0.5; letter-spacing: 0.22em; }
+      50% { opacity: 1; letter-spacing: 0.26em; }
+    }
+
+    /* メインパネル（エッジの効いた建築的フレーム） */
+    .ainezu-frame {
+      position: relative;
+      z-index: 10;
+      background: rgba(12, 16, 22, 0.82);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border: 1px solid rgba(124, 147, 173, 0.18);
+      box-shadow: 0 30px 70px -15px rgba(0, 0, 0, 0.85);
+    }
+
+    /* 四隅の繊細なコーナーマーク */
+    .corner-mark {
+      position: absolute;
+      width: 10px;
+      height: 10px;
+      border-color: #6c849e;
+      pointer-events: none;
+    }
+
+    /* アバターアイコン（スクエア型・藍鼠印章スタイル） */
+    .avatar-seal {
+      background: linear-gradient(145deg, #2b3847 0%, #171f29 100%);
+      border: 1px solid rgba(139, 160, 184, 0.35);
+      transition: transform 0.18s ease, border-color 0.2s ease;
+    }
+
+    .avatar-seal:hover {
+      border-color: rgba(168, 190, 214, 0.7);
+    }
+
+    .avatar-seal:active {
+      transform: scale(0.94);
+    }
+
+    /* ソーシャル行アイテム */
+    .link-row {
+      border: 1px solid rgba(148, 163, 184, 0.1);
+      background: rgba(17, 22, 30, 0.55);
+      transition: all 0.2s ease;
+    }
+
+    .link-row:hover {
+      border-color: rgba(124, 147, 173, 0.45);
+      background: rgba(91, 110, 130, 0.14);
+      transform: translateX(3px);
+    }
+
+    /* イコライザーバー */
+    .eq-bar {
+      width: 2px;
+      background-color: #8ba0b8;
+      transition: height 0.15s ease;
+    }
+
+    .eq-playing .eq-bar:nth-child(1) { animation: eqAnim 0.75s infinite ease-in-out alternate; }
+    .eq-playing .eq-bar:nth-child(2) { animation: eqAnim 0.55s infinite ease-in-out alternate 0.2s; }
+    .eq-playing .eq-bar:nth-child(3) { animation: eqAnim 0.85s infinite ease-in-out alternate 0.1s; }
+    .eq-playing .eq-bar:nth-child(4) { animation: eqAnim 0.65s infinite ease-in-out alternate 0.3s; }
+
+    @keyframes eqAnim {
+      0% { height: 3px; }
+      100% { height: 13px; }
+    }
+
+    /* トースト通知 */
+    #toast {
+      position: fixed;
+      bottom: 24px;
+      left: 50%;
+      transform: translateX(-50%) translateY(16px);
+      opacity: 0;
+      pointer-events: none;
+      z-index: 60;
+      transition: all 0.25s ease;
+    }
+
+    #toast.show {
+      transform: translateX(-50%) translateY(0);
+      opacity: 1;
+    }
+
+    /* 隠しページモーダル */
+    #secret-modal {
+      position: fixed;
+      inset: 0;
+      z-index: 55;
+      background: rgba(7, 9, 12, 0.94);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
+      transition: opacity 0.25s ease, visibility 0.25s ease;
+    }
+
+    #secret-modal.open {
+      opacity: 1;
+      visibility: visible;
+      pointer-events: auto;
+    }
+  </style>
+</head>
+<body class="p-4 sm:p-8">
+
+  <!-- 背景 -->
+  <div class="bg-canvas"></div>
+  <div id="mouse-layer"></div>
+
+  <!-- エントリー画面 -->
+  <div id="enter-overlay" onclick="enterSite()">
+    <p class="pulse-text font-mono-code text-slate-300 text-xs sm:text-sm font-light tracking-[0.22em]">
+      click to enter...
+    </p>
+    <p class="font-mono-code text-slate-500 text-[11px] font-light tracking-[0.28em] mt-2.5">
+      it's ainezu
+    </p>
+  </div>
+
+  <!-- メインフレーム（横長スプリット・ミニマル構成） -->
+  <main class="w-full max-w-[680px] mx-auto">
+    <div class="ainezu-frame rounded-2xl p-6 sm:p-9">
+      <!-- 四隅アクセント -->
+      <span class="corner-mark top-3 left-3 border-t border-l"></span>
+      <span class="corner-mark top-3 right-3 border-t border-r"></span>
+      <span class="corner-mark bottom-3 left-3 border-b border-l"></span>
+      <span class="corner-mark bottom-3 right-3 border-b border-r"></span>
+
+      <!-- 上部ステータスバー -->
+      <div class="flex items-center justify-end text-[11px] font-mono-code text-slate-500 pb-5 mb-6 border-b border-slate-800/80">
+        <span>SYS // AINEZU</span>
+      </div>
+
+      <!-- メイン2カラム（モバイル1カラム / PC横並び） -->
+      <div class="grid grid-cols-1 md:grid-cols-12 gap-7 md:gap-8 items-start">
+
+        <!-- 左カラム：プロフィール＆プレイヤー -->
+        <div class="md:col-span-7 flex flex-col justify-between">
+          <div class="flex items-center gap-4 mb-5">
+            <!-- アバター（丸い画像・10回クリックで隠しページ） -->
+            <div id="avatar-trigger" onclick="handleAvatarClick()" class="avatar-seal w-16 h-16 sm:w-20 sm:h-20 rounded-full flex items-center justify-center shrink-0 cursor-pointer relative overflow-hidden" style="background: #6c8292;">
+              <img src="image_886a1f.png" alt="藍鼠" onerror="this.style.display='none'" class="w-full h-full object-cover" />
+            </div>
+
+            <div>
+              <div class="flex items-baseline gap-2.5">
+                <h1 class="text-xl sm:text-2xl font-semibold tracking-tight text-slate-100">
+                  藍鼠/ai_nezu
+                </h1>
+              </div>
+              <div class="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-400 font-mono-code">
+                <span class="inline-flex items-center gap-1.5">
+                  <i class="fa-solid fa-shield-halved text-[#7c93ad] text-[11px]"></i>
+                  <span>Server Administrator</span>
+                </span>
+              </div>
+              <div class="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-slate-400 font-mono-code">
+                <i class="fa-solid fa-cube text-[#7c93ad] text-[11px]"></i>
+                <span class="text-slate-500">MCID</span>
+                <button type="button" onclick="copyText('ainezuu', 'MCID [JE] (ainezuu) をコピーしました')" class="hover:text-slate-100 transition-colors cursor-pointer" title="Java版MCIDをコピー">
+                  je:ainezuu
+                </button>
+                <span class="text-slate-700">/</span>
+                <button type="button" onclick="copyText('.ainezu5105', 'MCID [BE] (.ainezu5105) をコピーしました')" class="hover:text-slate-100 transition-colors cursor-pointer" title="統合版MCIDをコピー">
+                  be:.ainezu5105
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- 自己紹介 -->
+          <p class="font-mono-code text-slate-300/85 text-xs sm:text-sm leading-relaxed mb-6">
+            hello,world!
+          </p>
+
+          <!-- 音楽プレイヤー（ミニマルバー型） -->
+          <div class="rounded-xl bg-[#0c1017] border border-slate-800/90 p-3.5">
+            <div class="flex items-center justify-between gap-3">
+              <div class="flex items-center gap-3 min-w-0">
+                <button id="play-toggle-btn" type="button" onclick="togglePlay()" aria-label="Play or Pause" class="w-8 h-8 rounded-lg bg-[#5b6e82]/25 hover:bg-[#5b6e82]/45 border border-[#7c93ad]/30 flex items-center justify-center text-slate-100 transition-colors shrink-0 cursor-pointer">
+                  <i id="play-icon" class="fa-solid fa-play text-[11px] ml-0.5"></i>
+                </button>
+
+                <div class="min-w-0">
+                  <div class="flex items-center gap-2">
+                    <a href="https://www.youtube.com/watch?v=2ALF_3aUgJA" target="_blank" rel="noopener noreferrer" class="text-xs sm:text-sm font-medium text-slate-100 hover:text-[#8ba0b8] transition-colors truncate" title="YouTubeで開く">
+                      rabbit
+                    </a>
+                    <div id="eq-indicator" class="flex items-end gap-[2px] h-3 shrink-0">
+                      <span class="eq-bar h-1"></span>
+                      <span class="eq-bar h-2"></span>
+                      <span class="eq-bar h-1.5"></span>
+                      <span class="eq-bar h-1"></span>
+                    </div>
+                  </div>
+                  <p class="text-[11px] text-slate-500 truncate">john</p>
+                </div>
+              </div>
+
+              <div class="text-[10px] font-mono-code text-slate-500 shrink-0">
+                <span id="current-time">0:00</span> / <span id="total-time">2:43</span>
+              </div>
+            </div>
+
+            <!-- シークバー -->
+            <div id="progress-container" onclick="seekAudio(event)" class="w-full h-1 bg-slate-800/90 rounded-full overflow-hidden cursor-pointer mt-3">
+              <div id="progress-bar" class="h-full bg-[#7c93ad] w-0 transition-[width] duration-100"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 右カラム：SNSリンクリスト -->
+        <div class="md:col-span-5 flex flex-col">
+          <p class="font-mono-code text-[11px] uppercase tracking-[0.2em] text-slate-500 mb-3">
+            Links
+          </p>
+
+          <div class="flex flex-col gap-2.5">
+            <!-- Discord -->
+            <button type="button" onclick="copyDiscord()" class="link-row rounded-xl px-3.5 py-2.5 flex items-center justify-between text-left cursor-pointer group">
+              <div class="flex items-center gap-3">
+                <i class="fa-brands fa-discord text-base text-slate-300 group-hover:text-[#8ba0b8] w-5 text-center"></i>
+                <span class="text-xs sm:text-sm text-slate-200 font-medium">Discord</span>
+              </div>
+              <span class="font-mono-code text-[11px] text-slate-500 group-hover:text-slate-300">ai_nezu</span>
+            </button>
+
+            <!-- YouTube -->
+            <button type="button" onclick="handleYouTubePending()" class="link-row rounded-xl px-3.5 py-2.5 flex items-center justify-between text-left cursor-pointer group">
+              <div class="flex items-center gap-3">
+                <i class="fa-brands fa-youtube text-base text-slate-300 group-hover:text-[#8ba0b8] w-5 text-center"></i>
+                <span class="text-xs sm:text-sm text-slate-200 font-medium">YouTube</span>
+              </div>
+              <i class="fa-solid fa-arrow-up-right-from-square text-[10px] text-slate-600 group-hover:text-slate-400"></i>
+            </button>
+
+            <!-- Spotify -->
+            <a href="https://open.spotify.com/user/31p62h545d44k2u6s3v4a2w7n56e" target="_blank" rel="noopener noreferrer" class="link-row rounded-xl px-3.5 py-2.5 flex items-center justify-between group">
+              <div class="flex items-center gap-3">
+                <i class="fa-brands fa-spotify text-base text-slate-300 group-hover:text-[#8ba0b8] w-5 text-center"></i>
+                <span class="text-xs sm:text-sm text-slate-200 font-medium">Spotify</span>
+              </div>
+              <i class="fa-solid fa-arrow-up-right-from-square text-[10px] text-slate-600 group-hover:text-slate-400"></i>
+            </a>
+
+            <!-- GitHub -->
+            <a href="https://github.com/ainezuu" target="_blank" rel="noopener noreferrer" class="link-row rounded-xl px-3.5 py-2.5 flex items-center justify-between group">
+              <div class="flex items-center gap-3">
+                <i class="fa-brands fa-github text-base text-slate-300 group-hover:text-[#8ba0b8] w-5 text-center"></i>
+                <span class="text-xs sm:text-sm text-slate-200 font-medium">GitHub</span>
+              </div>
+              <span class="font-mono-code text-[11px] text-slate-500 group-hover:text-slate-300">ainezuu</span>
+            </a>
+          </div>
+        </div>
+      </div>
+
+      <!-- フッター -->
+      <footer class="mt-7 pt-4 border-t border-slate-800/80 flex items-center justify-between text-[11px] font-mono-code text-slate-500">
+        <span>&copy; 藍鼠 / ai_nezu</span>
+        <span class="text-slate-600">#5B6E82</span>
+      </footer>
+    </div>
+  </main>
+
+  <!-- 隠しページ（アイコン10回クリックで出現） -->
+  <div id="secret-modal" onclick="closeSecretPageOnBackdrop(event)">
+    <div class="ainezu-frame rounded-2xl p-6 sm:p-8 w-full max-w-[400px] mx-4 text-left">
+      <div class="flex items-center justify-between mb-4">
+        <div>
+          <p class="text-xs sm:text-sm font-semibold tracking-tight text-slate-100">藍鼠</p>
+          <p class="font-mono-code text-[11px] text-[#8ba0b8]">@ai_nezu</p>
+        </div>
+        <button type="button" onclick="closeSecretPage()" class="link-row rounded-lg px-3 py-1.5 text-xs text-slate-300 hover:text-white cursor-pointer">
+          閉じる
+        </button>
+      </div>
+
+      <div class="w-full h-px bg-slate-800 mb-4"></div>
+
+      <div class="space-y-2.5 text-xs sm:text-sm text-slate-300/90 leading-relaxed font-normal">
+        <p>サーバー管理用の備忘録スペース。</p>
+        <div class="rounded-xl bg-[#0c1017] border border-slate-800/90 p-3.5 text-xs font-mono-code text-slate-400 space-y-1">
+          <p>status: online</p>
+          <p>role: server administrator</p>
+          <p>note: 特に記載事項なし</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- トースト通知 -->
+  <div id="toast" class="px-4 py-2 rounded-lg bg-[#121822] border border-[#7c93ad]/40 text-slate-100 text-xs font-mono-code shadow-xl flex items-center gap-2">
+    <i class="fa-solid fa-check text-emerald-400"></i>
+    <span id="toast-msg">Copied!</span>
+  </div>
+
+  <!-- 本物の音声ファイル用オーディオ要素 -->
+  <audio id="bg-audio" preload="auto" loop></audio>
+
+  <script>
+    const AUDIO_CANDIDATES = [
+      'rabbit john.m4a',
+      'rabbit.m4a',
+      'rabbit.mp3'
+    ];
+
+    let isPlaying = false;
+    let usingFallbackSynth = false;
+    let audioFileReady = false;
+
+    const audioEl = document.getElementById('bg-audio');
+    const eqIndicator = document.getElementById('eq-indicator');
+    const playIcon = document.getElementById('play-icon');
+    const progressBar = document.getElementById('progress-bar');
+    const currentTimeEl = document.getElementById('current-time');
+    const totalTimeEl = document.getElementById('total-time');
+
+    // 背景に白っぽい鼠シルエットをちらっと走らせる演出
+    (function initNavyMouse() {
+      const layer = document.getElementById('mouse-layer');
+      if (!layer) return;
+
+      const mouseSvg = `
+        <svg viewBox="0 0 120 48" xmlns="http://www.w3.org/2000/svg">
+          <path d="M8,33 Q22,26 36,34" fill="none" stroke="#cbd5e1" stroke-width="2.2" stroke-linecap="round"/>
+          <path d="M34,35 C34,23 52,18 68,21 C76,22 83,26 92,30 C95,31 96,33 93,34 C84,36 68,37 46,37 C39,37 34,36 34,35 Z"/>
+          <circle cx="75" cy="19" r="5.5"/>
+          <circle cx="80" cy="20" r="4.5"/>
+          <ellipse cx="46" cy="38" rx="4" ry="1.8"/>
+          <ellipse cx="76" cy="38" rx="4" ry="1.8"/>
+        </svg>
+      `;
+
+      function spawnMouse() {
+        const el = document.createElement('div');
+        const goRight = Math.random() > 0.45;
+        el.className = 'navy-mouse ' + (goRight ? 'scurry-right' : 'scurry-left');
+
+        const topPos = Math.floor(14 + Math.random() * 72);
+        el.style.top = topPos + 'vh';
+
+        const scale = (0.9 + Math.random() * 0.4).toFixed(2);
+        el.style.width = Math.round(190 * scale) + 'px';
+        el.innerHTML = mouseSvg;
+
+        layer.appendChild(el);
+
+        setTimeout(() => {
+          if (el.parentNode) el.parentNode.removeChild(el);
+        }, 3000);
+
+        const nextDelay = 9500 + Math.random() * 1500;
+        setTimeout(spawnMouse, nextDelay);
+      }
+
+      setTimeout(spawnMouse, 1200);
+    })();
+
+    // フォールバック用 Web Audio API プレイヤー（プレビュー環境用）
+    let audioCtx = null;
+    let synthInterval = null;
+    let synthStep = 0;
+    let fallbackElapsed = 0;
+    const fallbackDuration = 163;
+    let fallbackTimer = null;
+
+    const melodyNotes = [
+      329.63, 392.00, 493.88, 392.00,
+      293.66, 369.99, 440.00, 369.99,
+      261.63, 329.63, 392.00, 493.88,
+      293.66, 392.00, 440.00, 493.88
+    ];
+
+    function startFallbackAudio() {
+      try {
+        if (!audioCtx) {
+          const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+          audioCtx = new AudioContextClass();
+        }
+        if (audioCtx.state === 'suspended') {
+          audioCtx.resume();
+        }
+        if (!synthInterval) {
+          playSynthNote();
+          synthInterval = setInterval(playSynthNote, 360);
+        }
+        if (!fallbackTimer) {
+          fallbackTimer = setInterval(() => {
+            if (!isPlaying) return;
+            fallbackElapsed += 0.25;
+            if (fallbackElapsed >= fallbackDuration) {
+              fallbackElapsed = 0;
+            }
+            const pct = (fallbackElapsed / fallbackDuration) * 100;
+            progressBar.style.width = `${pct}%`;
+            currentTimeEl.textContent = formatTime(fallbackElapsed);
+          }, 250);
+        }
+      } catch (e) {}
+    }
+
+    function stopFallbackAudio() {
+      if (synthInterval) {
+        clearInterval(synthInterval);
+        synthInterval = null;
+      }
+      if (fallbackTimer) {
+        clearInterval(fallbackTimer);
+        fallbackTimer = null;
+      }
+    }
+
+    function playSynthNote() {
+      if (!audioCtx || !isPlaying || !usingFallbackSynth) return;
+      try {
+        const now = audioCtx.currentTime;
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        const freq = melodyNotes[synthStep % melodyNotes.length];
+        synthStep++;
+
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(freq, now);
+
+        gain.gain.setValueAtTime(0.001, now);
+        gain.gain.exponentialRampToValueAtTime(0.055, now + 0.04);
+        gain.gain.exponentialRampToValueAtTime(0.0008, now + 0.34);
+
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+
+        osc.start(now);
+        osc.stop(now + 0.35);
+      } catch (e) {}
+    }
+
+    function formatTime(sec) {
+      if (!sec || isNaN(sec)) return '0:00';
+      const m = Math.floor(sec / 60);
+      const s = Math.floor(sec % 60);
+      return `${m}:${s < 10 ? '0' : ''}${s}`;
+    }
+
+    function setPlayingUI(playing) {
+      isPlaying = playing;
+      if (playing) {
+        eqIndicator.classList.add('eq-playing');
+        playIcon.classList.remove('fa-play', 'ml-0.5');
+        playIcon.classList.add('fa-pause');
+      } else {
+        eqIndicator.classList.remove('eq-playing');
+        playIcon.classList.remove('fa-pause');
+        playIcon.classList.add('fa-play', 'ml-0.5');
+      }
+    }
+
+    function startPlayback() {
+      setPlayingUI(true);
+      if (audioFileReady && !usingFallbackSynth) {
+        audioEl.volume = 0.65;
+        const playPromise = audioEl.play();
+        if (playPromise !== undefined) {
+          playPromise.catch(() => {
+            usingFallbackSynth = true;
+            startFallbackAudio();
+          });
+        }
+      } else {
+        usingFallbackSynth = true;
+        startFallbackAudio();
+      }
+    }
+
+    function pausePlayback() {
+      setPlayingUI(false);
+      if (audioFileReady && !usingFallbackSynth) {
+        audioEl.pause();
+      }
+      stopFallbackAudio();
+    }
+
+    function enterSite() {
+      const overlay = document.getElementById('enter-overlay');
+      overlay.classList.add('hidden-overlay');
+      startPlayback();
+    }
+
+    function togglePlay() {
+      if (isPlaying) {
+        pausePlayback();
+      } else {
+        startPlayback();
+      }
+    }
+
+    function seekAudio(event) {
+      const rect = event.currentTarget.getBoundingClientRect();
+      const clickX = event.clientX - rect.left;
+      const ratio = Math.max(0, Math.min(1, clickX / rect.width));
+
+      if (audioFileReady && !usingFallbackSynth && audioEl.duration) {
+        audioEl.currentTime = audioEl.duration * ratio;
+        progressBar.style.width = `${ratio * 100}%`;
+        currentTimeEl.textContent = formatTime(audioEl.currentTime);
+      } else {
+        fallbackElapsed = fallbackDuration * ratio;
+        progressBar.style.width = `${ratio * 100}%`;
+        currentTimeEl.textContent = formatTime(fallbackElapsed);
+      }
+    }
+
+    function copyDiscord() {
+      copyText('ai_nezu', 'Discord ID (ai_nezu) をコピーしました');
+    }
+
+    function copyText(text, message) {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(() => {
+          showToast(message);
+        }).catch(() => {
+          fallbackCopy(text, message);
+        });
+      } else {
+        fallbackCopy(text, message);
+      }
+    }
+
+    function fallbackCopy(text, message) {
+      const tempInput = document.createElement('input');
+      tempInput.value = text;
+      document.body.appendChild(tempInput);
+      tempInput.select();
+      document.execCommand('copy');
+      document.body.removeChild(tempInput);
+      showToast(message || 'コピーしました');
+    }
+
+    function handleYouTubePending() {
+      showToast('YouTube リンクは準備中です');
+    }
+
+    let toastTimer = null;
+    function showToast(message) {
+      const toast = document.getElementById('toast');
+      const toastMsg = document.getElementById('toast-msg');
+      toastMsg.textContent = message;
+      toast.classList.add('show');
+
+      if (toastTimer) clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        toast.classList.remove('show');
+      }, 2400);
+    }
+
+    // アイコン10回クリックで隠しページを開くロジック
+    let avatarClickCount = 0;
+    let avatarResetTimer = null;
+
+    function handleAvatarClick() {
+      avatarClickCount++;
+
+      if (avatarResetTimer) clearTimeout(avatarResetTimer);
+      avatarResetTimer = setTimeout(() => {
+        avatarClickCount = 0;
+      }, 4000);
+
+      if (avatarClickCount >= 10) {
+        avatarClickCount = 0;
+        openSecretPage();
+      }
+    }
+
+    function openSecretPage() {
+      const modal = document.getElementById('secret-modal');
+      modal.classList.add('open');
+    }
+
+    function closeSecretPage() {
+      const modal = document.getElementById('secret-modal');
+      modal.classList.remove('open');
+    }
+
+    function closeSecretPageOnBackdrop(event) {
+      if (event.target.id === 'secret-modal') {
+        closeSecretPage();
+      }
+    }
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        closeSecretPage();
+      }
+    });
+
+    // 本物の音声ファイル（rabbit john.m4a 等）の読み込み
+    (function initAudioCandidates() {
+      let idx = 0;
+
+      function tryNextSource() {
+        if (idx >= AUDIO_CANDIDATES.length) {
+          audioFileReady = false;
+          return;
+        }
+        audioEl.src = encodeURI(AUDIO_CANDIDATES[idx]);
+        audioEl.load();
+      }
+
+      audioEl.addEventListener('loadedmetadata', () => {
+        audioFileReady = true;
+        usingFallbackSynth = false;
+        if (audioEl.duration && !isNaN(audioEl.duration)) {
+          totalTimeEl.textContent = formatTime(audioEl.duration);
+        }
+      });
+
+      audioEl.addEventListener('timeupdate', () => {
+        if (!audioFileReady || usingFallbackSynth || !audioEl.duration) return;
+        const pct = (audioEl.currentTime / audioEl.duration) * 100;
+        progressBar.style.width = `${pct}%`;
+        currentTimeEl.textContent = formatTime(audioEl.currentTime);
+      });
+
+      audioEl.addEventListener('error', () => {
+        idx++;
+        tryNextSource();
+      });
+
+      tryNextSource();
+    })();
+  </script>
+</body>
+</html>
